@@ -48,6 +48,9 @@ function verifier(table, d) {
       j.ex.forEach(e => (Array.isArray(e) && e.length === 6) || err(`jour ${j.id} : exercice au mauvais format (6 champs)`));
     });
     (d.quests || []).forEach(q => (q.id && q.title && typeof q.xp === "number") || err("quête incomplète"));
+    // Seules les quêtes qui se valident toutes seules sont affichées (voir README, section Quêtes)
+    const autoOk = a => /^(seances|records|(seances|exos):[1-7]|jour:(lun|mar|mer|jeu|ven|sam|dim))$/.test(a || "");
+    (d.quests || []).forEach(q => autoOk(q.auto) || err(`quête ${q.id} : auto manquant ou inconnu (seances, records, seances:N, exos:N, jour:<id>)`));
     if (d.records && !d.records.every(r => r.id && r.label)) err("record incomplet");
   } else if (table === "bilan") {
     if (!Array.isArray(d.propositions) || d.propositions.length > 5) err("propositions requises (5 au plus)");

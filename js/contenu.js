@@ -159,9 +159,7 @@ function programmeDemarrage(sport, today) {
   const quests = [
     { id: "assidu", title: "Assidu", desc: `Terminer tes ${training.length} séances de la semaine.`, xp: 150, auto: "seances" },
     { id: "records", title: "Premiers records", desc: "Noter tes 3 records en fin de semaine.", xp: 80, auto: "records" },
-    { id: "souple", title: "Souplesse", desc: "Ajouter 2 fois 10 min d'étirements.", xp: 60 },
-    { id: "pas", title: "Bouger plus", desc: "Faire 8 000 pas 4 jours dans la semaine.", xp: 60 },
-    { id: "forme", title: "Forme parfaite", desc: "Te filmer sur un exercice et corriger un défaut.", xp: 50 },
+    { id: "lance", title: "Bien lancé", desc: "Valider 2 séances en exercices.", xp: 80, auto: "exos:2" },
   ];
   return { label: labelSemaine(lundi), demarrage: true, days, training, quests,
     records: [{ id: "push", label: "Pompes max", unit: "reps" }, { id: "squat", label: "Squats en 1 min", unit: "reps" }, { id: "plank", label: "Planche max", unit: "sec" }],
@@ -191,11 +189,43 @@ function nutritionDemarrage(n) {
     astuces_marcel: ["Un grand verre d'eau avant chaque repas.", "Mange lentement, pose la fourchette entre deux bouchées.", "Remplis la moitié de l'assiette de légumes d'abord.", "Un écart n'efface pas la semaine : reprends au repas suivant."] };
 }
 
-// Paliers : un quart, la moitié et trois quarts de l'XP de la semaine, pour qu'ils restent atteignables quel que soit le rythme
-function paliersPour(max) {
-  const r = x => Math.round(max * x / 10) * 10;
-  return [{ xp: r(0.25), name: "Bronze", reward: "Un petit plaisir de ton choix" }, { xp: r(0.5), name: "Argent", reward: "Un accessoire de sport" }, { xp: r(0.75), name: "Or", reward: "Une sortie de ton choix, sans culpabiliser" }];
+// XP d'une séance : chaque exercice coché rapporte EX_XP, la séance complète ajoute son bonus (un plan B vaut la séance complète)
+const EX_XP = 15;
+function dayFullXp(d) { return d.ex.length ? d.ex.length * EX_XP + d.bonus : 0; }
+
+// Quêtes sport qui se valident toutes seules (champ auto du programme) ; les quêtes sport sans auto valable sont ignorées
+const AUTOS_QUETES = {
+  seances: () => () => TRAINING.every(dayDone),
+  records: () => () => RECORDS.every(r => String(state.records[r.id] || "").trim() !== ""),
+  "seances:": n => () => TRAINING.filter(dayDone).length >= Math.min(+n, TRAINING.length),
+  "exos:": n => () => DAYS.filter(d => !d.cardio && d.ex.length && !bassOf(d.id) && dayDone(d.id)).length >= +n,
+  "jour:": id => () => DAYS.some(d => d.id === id) && dayDone(id),
+};
+function autoQuete(a) {
+  if (a === "seances" || a === "records") return AUTOS_QUETES[a]();
+  const m = typeof a === "string" && a.match(/^(?:(seances|exos):([1-7])|(jour):(lun|mar|mer|jeu|ven|sam|dim))$/);
+  return m ? AUTOS_QUETES[(m[1] || m[3]) + ":"](m[2] || m[4]) : null;
 }
+
+// Paliers sur des objectifs concrets (séances, eau, recettes cuisinées) ; seules les récompenses viennent du programme
+const RECOMPENSES = ["Un petit plaisir de ton choix", "Un accessoire de sport", "Une sortie de ton choix, sans culpabiliser"];
+function recettesCuisinees() { return NUTRI.batch_cooking.sessions.filter((_, i) => state.food.batch[i]).length; }
+function paliersObjectifs(tiers) {
+  const pl = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
+  const seances = n => { const need = Math.min(n, TRAINING.length); return need && { id: "seances", label: pl(need, "séance"), manque: k => pl(k, "séance"), have: () => TRAINING.filter(dayDone).length, need }; };
+  const eau = FOOD_DAILY.some(f => f.type === "compteur") && { id: "eau", label: "8 verres d'eau 5 jours", manque: k => pl(k, "jour") + " à 8 verres", have: () => DAYS.filter(d => (state.food.water[d.id] || 0) >= 8).length, need: 5 };
+  const nbR = NUTRI.batch_cooking.sessions.length;
+  const recettes = need => need && { id: "recettes", label: pl(need, "recette") + " cuisinée" + (need > 1 ? "s" : ""), manque: k => pl(k, "recette") + " à cuisiner", have: recettesCuisinees, need };
+  const toutes = () => Math.min(nbR, Math.max(2, pickedBatch(NUTRI, "").length));
+  const defs = [
+    { name: "Bronze", goals: () => [seances(2), eau] },
+    { name: "Argent", goals: () => [seances(3), eau, recettes(Math.min(2, nbR))] },
+    { name: "Or", goals: () => [seances(TRAINING.length), eau, recettes(toutes())] },
+  ];
+  return defs.map((t, i) => ({ name: t.name, reward: ((tiers || [])[i] || {}).reward || RECOMPENSES[i], goals: () => t.goals().filter(Boolean) }));
+}
+function palierAtteint(t) { return t.goals().every(g => g.have() >= g.need); }
+function palierManque(t) { return t.goals().filter(g => g.have() < g.need).map(g => g.manque(g.need - g.have())); }
 
 // Installe le contenu de la semaine sous les noms qu'utilise app.js
 function installerContenu(profil, prog, nutri, nutriNext) {
@@ -216,20 +246,16 @@ function installerContenu(profil, prog, nutri, nutriNext) {
   const pb = (profil.sport || {}).plan_b;
   window.PLANB = opt.plan_b || (pb ? { label: pb, court: "Plan B", options: [{ min: 1, label: "Fait" }] } : null);
   window.REFECTORY_ON = !!opt.refectory;
-  const autos = {
-    seances: () => TRAINING.every(dayDone),
-    records: () => RECORDS.every(r => String(state.records[r.id] || "").trim() !== ""),
-  };
   // Bilan du samedi (propositions écrites par Marcel dans le programme) et changements annoncés pour la semaine
   window.BILAN = prog.bilan && Array.isArray(prog.bilan.propositions) ? prog.bilan : null;
   window.CHANGEMENTS = prog.changements || [];
-  window.QUESTS = (prog.quests || []).map(q => ({ ...q, auto: autos[q.auto] }));
+  window.QUESTS = (prog.quests || []).map(q => ({ ...q, auto: autoQuete(q.auto) })).filter(q => q.auto);
   QUESTS.push({ id: "bilan", title: "Bilan fait", desc: "Donne ton ressenti du week-end et réponds aux propositions de Marcel", xp: 30, auto: bilanFait });
   (nutri.quetes_nutrition || []).forEach(q => QUESTS.push({ id: q.id, food: true, title: q.label.split(" : ")[0], desc: q.label.split(" : ").slice(1).join(" : "), xp: q.xp,
     auto: q.id === "n_batch" ? () => { const c = pickedBatch(NUTRI, ""); return c.length >= 2 && c.every(i => state.food.batch[i]); }
         : q.id === "n_eau" ? () => DAYS.filter(d => (state.food.water[d.id] || 0) >= 8).length >= 5 : undefined }));
-  window.MAX_XP = DAYS.reduce((s, d) => s + d.bonus + FOOD_DAY_XP, 0) + QUESTS.reduce((s, q) => s + q.xp, 0);
-  window.TIERS = prog.tiers || paliersPour(MAX_XP);
+  window.MAX_XP = DAYS.reduce((s, d) => s + dayFullXp(d) + FOOD_DAY_XP, 0) + QUESTS.reduce((s, q) => s + q.xp, 0);
+  window.TIERS = paliersObjectifs(prog.tiers);
 }
 
 // Recettes choisies : toutes par défaut, on décoche celles qu'on ne fait pas (clé "" = semaine en cours, "n" = semaine prochaine)

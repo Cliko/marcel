@@ -62,12 +62,9 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .xp-next b { color: var(--gold); }
 .bar { position: relative; height: 14px; border-radius: 999px; background: rgba(255,255,255,.12); }
 .bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--gold)); transition: width .5s ease; }
-.bar-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--band-ink); opacity: .5; }
-.bar-tick.won { background: var(--gold); opacity: 1; }
-.bar-labels { position: relative; height: 16px; margin-top: 3px; font-family: var(--mono); font-size: 10px; color: var(--band-muted); }
-.bar-labels span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.bar-labels { display: flex; justify-content: space-between; margin-top: 3px; font-family: var(--mono); font-size: 10px; color: var(--band-muted); }
+.bar-labels span { white-space: nowrap; }
 .bar-labels span.won { color: var(--gold); }
-.bar-labels span:last-child { transform: translateX(-85%); }
 
 header.top { display: flex; flex-direction: column; gap: 14px; padding-block: 18px 16px; }
 .coach { display: grid; grid-template-columns: 48px 1fr; gap: 12px; align-items: center; }
@@ -218,7 +215,7 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--done); c
 .quest.done .q-title { color: var(--done); }
 .auto-tag { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .tiers { display: flex; flex-direction: column; gap: 8px; }
-.tier { display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; border: 1px dashed var(--line); }
+.tier { display: grid; grid-template-columns: 76px 1fr; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; border: 1px dashed var(--line); }
 .tier b { font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .tier.won { background: var(--gold-soft); border: 1px solid transparent; }
 .tier.won b { color: var(--gold); }
@@ -344,7 +341,7 @@ body.locked { overflow: hidden; }
   <div class="inner">
     <div class="xp-row">
       <div class="xp-num" id="xp">0<small>/ 1395 XP</small></div>
-      <div class="xp-next" id="xp-next">Prochain palier : <b>Bronze</b> dans 250 XP</div>
+      <div class="xp-next" id="xp-next">Prochain palier : <b>Bronze</b></div>
     </div>
     <div class="bar" id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="960" aria-valuenow="0"></div>
     <div class="bar-labels" id="bar-labels" aria-hidden="true"></div>
@@ -393,7 +390,7 @@ body.locked { overflow: hidden; }
           <div class="panel">
             <div class="eyebrow">Récompenses</div>
             <div class="tiers" id="tiers"></div>
-            <p class="rules">Coche chaque exercice. Une séance complète rapporte son bonus, les quêtes s'ajoutent par-dessus.</p>
+            <p class="rules">Chaque exercice coché rapporte 15 XP et une séance complète ajoute son bonus. Les paliers se gagnent avec les objectifs ci-dessus.</p>
           </div>
           <div class="panel" id="records-panel">
             <div class="eyebrow">Records du dimanche</div>

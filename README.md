@@ -44,14 +44,28 @@ Le dimanche soir, dès que le programme de la semaine suivante est publié, l'ap
   "training": ["lun", "mar", "jeu"],          // séances comptées par la quête auto "seances" (facultatif)
   "quests": [{ "id": "assidu", "title": "Assidu", "desc": "…", "xp": 150, "auto": "seances" },
              { "id": "records", "title": "Records", "desc": "…", "xp": 80, "auto": "records" },
-             { "id": "rouleur", "title": "Rouleur", "desc": "…", "xp": 60 }],
+             { "id": "rouleur", "title": "Rouleur", "desc": "…", "xp": 60, "auto": "jour:mer" }],
   "records": [{ "id": "push", "label": "Pompes max", "unit": "reps" }],
   "records_note": "…",
-  "tiers": [{ "xp": 350, "name": "Bronze", "reward": "…" }, …] // facultatif : sinon 25/50/75 % de l'XP max
+  "tiers": [{ "name": "Bronze", "reward": "…" }, …] // facultatif : seules les récompenses servent (voir Paliers)
 }
 ```
 
 `cardio: true` marque un jour d'endurance (bonus d'eau dans le suivi nutrition).
+
+### XP, quêtes et paliers
+
+- **Séance** : chaque exercice coché rapporte 15 XP ; la séance complète ajoute son `bonus` (50 en général). Un plan B vaut la séance complète.
+- **Quêtes sport** : uniquement des quêtes qui se valident toutes seules, 3 ou 4 par semaine. `auto` vaut `seances` (toutes les séances
+  de `training`), `records` (les records notés), `seances:N` (au moins N séances, plan B compris), `exos:N` (au moins N séances non cardio
+  faites en exercices, pas en plan B) ou `jour:<id>` (la séance de ce jour, par exemple `jour:mer` pour le vélo). Une quête sans `auto`
+  valable est ignorée par l'appli et refusée par `publier.js`. Les quêtes nutrition (`quetes_nutrition`) ne changent pas.
+- **Paliers** sur des objectifs concrets, calculés par l'appli (`paliersObjectifs` dans `js/contenu.js`) :
+  Bronze = 2 séances + 8 verres d'eau 5 jours ; Argent = 3 séances + l'eau + 2 recettes cuisinées ;
+  Or = toutes les séances + l'eau + toutes les recettes choisies (au moins 2). L'eau et les recettes ne comptent que si le profil les suit.
+  `tiers` ne sert qu'à personnaliser les récompenses.
+- **Recettes** : quand la personne note une « part de batch » à un repas, l'appli coche toute seule la prochaine recette choisie
+  (une recette par tranche de parts mangées), sauf une recette qu'elle a décochée elle-même.
 Le plan B des jours de flemme vient du profil (`options.plan_b` pour la basse de Ben, sinon la réponse au questionnaire).
 
 ### Bilan de la semaine
