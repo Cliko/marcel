@@ -4,6 +4,11 @@ function exId(d, i) { return d.id + "-" + i; }
 const BASS = PLANB ? PLANB.options : [];
 function bassOf(id) { const m = (state.alt || {})[id]; return BASS.find(b => b.min === m) || null; }
 function dayDone(id) { const d = DAYS.find(x => x.id === id); return !!bassOf(id) || (d.ex.length > 0 && d.ex.every((_, i) => state.checks[exId(d, i)])); }
+// XP de la journée : 15 XP par exercice coché, plus le bonus quand la séance est complète ; un plan B vaut la séance complète
+function dayXp(d) {
+  if (bassOf(d.id) || dayDone(d.id)) return dayFullXp(d);
+  return d.ex.filter((_, i) => state.checks[exId(d, i)]).length * EX_XP;
+}
 function questDone(q) { return q.auto ? q.auto() : !!state.quests[q.id]; }
 
 const pad = n => String(n).padStart(2, "0");
@@ -30,7 +35,7 @@ function renderDays() {
       <div class="day-head">
         <span class="day-date">${d.iso === todayIso ? "Aujourd'hui" : d.date}</span>
         <h3 id="h-${d.id}">${d.title}</h3>
-        <span class="pill${full ? " ok" : ""}">${bass ? (PLANB.court || "Plan B") + " · +" + d.bonus + " XP" : full ? "Séance validée · +" + d.bonus + " XP" : done + "/" + d.ex.length + " · " + d.bonus + " XP"}</span>
+        <span class="pill${full ? " ok" : ""}">${bass ? (PLANB.court || "Plan B") + " · +" + dayFullXp(d) + " XP" : full ? "Séance validée · +" + dayFullXp(d) + " XP" : done + "/" + d.ex.length + " · " + dayXp(d) + "/" + dayFullXp(d) + " XP"}</span>
       </div>
       <div class="day-note">${d.note}</div>
       ${PLANB ? `<div class="alt${bass ? " on" : ""}"><span class="alt-q">${bass ? `Séance remplacée par ton plan B (${PLANB.label.toLowerCase()}${BASS.length > 1 ? ", " + bass.label : ""}${bass.kcal ? ", ≈ " + bass.kcal + " kcal" : ""}). Bien joué quand même !` : `Pas la motivation ? ${PLANB.label} remplace la séance :`}</span>
@@ -54,7 +59,7 @@ function renderDays() {
 }
 
 function computeXp() {
-  return DAYS.reduce((s, d) => s + (dayDone(d.id) ? d.bonus : 0) + foodDayXp(d.id), 0) + QUESTS.reduce((s, q) => s + (questDone(q) ? q.xp : 0), 0);
+  return DAYS.reduce((s, d) => s + dayXp(d) + foodDayXp(d.id), 0) + QUESTS.reduce((s, q) => s + (questDone(q) ? q.xp : 0), 0);
 }
 
 function renderProgress() {
@@ -62,10 +67,10 @@ function renderProgress() {
   document.getElementById("xp").innerHTML = `${xp}<small>/ ${MAX_XP} XP</small>`;
   const bar = document.getElementById("bar");
   bar.setAttribute("aria-valuenow", xp); bar.setAttribute("aria-valuemax", MAX_XP);
-  bar.innerHTML = `<div class="bar-fill" style="width:${pct(xp)}%"></div>` + TIERS.map(t => `<div class="bar-tick${xp >= t.xp ? " won" : ""}" style="left:${pct(t.xp)}%"></div>`).join("");
-  document.getElementById("bar-labels").innerHTML = TIERS.map(t => `<span class="${xp >= t.xp ? "won" : ""}" style="left:${pct(t.xp)}%">${t.name} ${t.xp}</span>`).join("");
-  const next = TIERS.find(t => xp < t.xp);
-  document.getElementById("xp-next").innerHTML = next ? `Prochain palier : <b>${next.name}</b> dans ${next.xp - xp} XP` : `<b>Palier Or atteint</b>, semaine parfaite`;
+  bar.innerHTML = `<div class="bar-fill" style="width:${pct(xp)}%"></div>`;
+  document.getElementById("bar-labels").innerHTML = TIERS.map(t => `<span class="${palierAtteint(t) ? "won" : ""}">${t.name}${palierAtteint(t) ? " ✓" : ""}</span>`).join("");
+  const next = TIERS.find(t => !palierAtteint(t));
+  document.getElementById("xp-next").innerHTML = next ? `Prochain palier : <b>${next.name}</b> · il te manque ${palierManque(next).join(", ")}` : `<b>Palier Or atteint</b>, semaine parfaite`;
 
   const doneCount = QUESTS.filter(questDone).length;
   const cnt = document.getElementById("q-count");
@@ -81,17 +86,18 @@ function renderProgress() {
   };
   document.getElementById("quests").innerHTML = QUESTS.filter(q => !q.food).map(qItem).join("");
   document.getElementById("quests-food").innerHTML = QUESTS.filter(q => q.food).map(qItem).join("");
-  document.getElementById("tiers").innerHTML = TIERS.map(t =>
-    `<div class="tier${xp >= t.xp ? " won" : ""}"><b>${t.xp} XP</b><span><strong>${t.name}</strong> · ${t.reward}${xp >= t.xp ? " ✓" : ""}</span></div>`).join("");
+  document.getElementById("tiers").innerHTML = TIERS.map(t => {
+    const won = palierAtteint(t), obj = t.goals().map(g => `${g.label} <span class="num">(${Math.min(g.have(), g.need)}/${g.need})</span>`).join(" + ");
+    return `<div class="tier${won ? " won" : ""}"><b>${t.name}${won ? " ✓" : ""}</b><span><strong>${obj}</strong> · ${t.reward}</span></div>`;
+  }).join("");
 }
 
 // Notifications : on compare ce qui est accompli avant et après chaque action
 let achieved = null;
 function snapshot() {
-  const xp = computeXp();
   return new Set([
     ...QUESTS.filter(questDone).map(q => "q:" + q.id),
-    ...TIERS.filter(t => xp >= t.xp).map(t => "t:" + t.name),
+    ...TIERS.filter(palierAtteint).map(t => "t:" + t.name),
     ...DAYS.filter(d => dayDone(d.id)).map(d => "d:" + d.id),
     ...DAYS.filter(d => foodDayDone(d.id)).map(d => "f:" + d.id),
   ]);
@@ -105,7 +111,7 @@ function notifyNew() {
       if (type === "q") { const q = QUESTS.find(x => x.id === id); toast("Quête accomplie", `${q.title} · +${q.xp} XP`, "★"); }
       if (type === "t") { const t = TIERS.find(x => x.name === id); toast(`Palier ${t.name} atteint`, `Récompense débloquée : ${t.reward}`, t.name[0]); }
       if (type === "f") { const d = DAYS.find(x => x.id === id); toast("Journée nutrition notée", `${d.date} · +${foodDayXp(d.id)} XP`, "✓"); }
-      if (type === "d") { const d = DAYS.find(x => x.id === id); toast("Séance validée", `${d.title} · +${d.bonus} XP`, "✓"); }
+      if (type === "d") { const d = DAYS.find(x => x.id === id); toast("Séance validée", `${d.title} · +${dayFullXp(d)} XP`, "✓"); }
     });
   }
   achieved = cur;
@@ -220,13 +226,13 @@ function renderTab() {
 }
 function renderMarcel() {
   const d = DAYS.find(x => x.iso === todayIso);
-  const xp = computeXp(), next = TIERS.find(x => xp < x.xp);
+  const next = TIERS.find(t => !palierAtteint(t));
   let msg;
   const first = DAYS.find(x => x.ex.length) || DAYS[0];
   if (todayIso < DAYS[0].iso) msg = `Bonjour ${PRENOM} ! On commence ${new Date(first.iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long" })} avec : ${first.title.toLowerCase()}. Repose-toi bien d'ici là.`;
   else if (!d) msg = `Bravo pour cette semaine, ${PRENOM}. Je prépare la suivante à partir de tes résultats.`;
   else if (!d.ex.length) msg = `Bonjour ${PRENOM} ! Aujourd'hui c'est repos. Profites-en pour bien récupérer.`;
-  else if (dayDone(d.id)) msg = `Séance du jour bouclée, chapeau ! ${next ? "Plus que " + (next.xp - xp) + " XP avant le palier " + next.name + "." : "Palier Or en poche."}`;
+  else if (dayDone(d.id)) msg = `Séance du jour bouclée, chapeau ! ${next ? "Pour le palier " + next.name + ", il te manque " + palierManque(next).join(", ") + "." : "Palier Or en poche."}`;
   else msg = `Bonjour ${PRENOM} ! Aujourd'hui : ${d.title.toLowerCase()}. On s'y met ?`;
   if (tab === "prog" && PROG_DEMARRAGE) msg += " C'est ton programme de démarrage : le vrai arrive dimanche soir.";
   if (tab === "prog" && bilanOuvert() && !bilanFait()) msg += BILAN ? " Mes propositions pour la semaine prochaine t'attendent dans ton bilan, juste en dessous." : " Ton bilan de la semaine t'attend juste en dessous : dis-moi comment ça s'est passé.";
@@ -281,7 +287,7 @@ document.getElementById("view-food").addEventListener("click", e => {
   const pk = e.target.closest("[data-pick]");
   if (pk) { const key = pk.dataset.pick; state.food.pick[key] = state.food.pick[key] === false; afterFood(); document.getElementById("p-" + key)?.focus(); return; }
   const m = e.target.closest("[data-meal]");
-  if (m) { const key = focusId + "-" + m.dataset.meal; state.food.daily[key] = state.food.daily[key] === m.dataset.opt ? null : m.dataset.opt; const sel = "#" + m.id; afterFood(); document.querySelector(sel)?.focus(); return; }
+  if (m) { const key = focusId + "-" + m.dataset.meal; state.food.daily[key] = state.food.daily[key] === m.dataset.opt ? null : m.dataset.opt; if (state.food.daily[key] === "batch") batchAuto(); const sel = "#" + m.id; afterFood(); document.querySelector(sel)?.focus(); return; }
   const w = e.target.closest("[data-water]");
   if (w) { const n = +w.dataset.water, cur = state.food.water[focusId] || 0; state.food.water[focusId] = cur === n ? n - 1 : n; afterFood(); document.querySelector(`[data-water="${n}"]`)?.focus(); }
 });
@@ -296,6 +302,18 @@ document.getElementById("view-food").addEventListener("change", e => {
   document.querySelectorAll("#batch details").forEach((x, k) => x.open = openIdx[k]);
   document.getElementById(el.id)?.focus();
 });
+// Une part de batch notée à un repas suppose une recette cuisinée : on coche la prochaine recette choisie
+// (une par tranche de parts mangées), sauf celles que la personne a elle-même décochées
+function batchAuto() {
+  const S = NUTRI.batch_cooking.sessions; if (!S.length) return;
+  const parts = S[0].parts || 4, choisies = pickedBatch(NUTRI, "");
+  const mangees = Object.values(state.food.daily).filter(v => v === "batch").length;
+  const faites = choisies.filter(i => state.food.batch[i]).length;
+  if (faites >= Math.min(choisies.length, Math.ceil(mangees / parts))) return;
+  const i = choisies.find(k => state.food.batch[k] === undefined); if (i === undefined) return;
+  state.food.batch[i] = true;
+  toast("Batch noté", `${S[i].recette.split(/,| : /)[0]} cochée comme cuisinée. Décoche-la si ce n'est pas la bonne.`, "✓");
+}
 function afterFood() { save(); renderFood(); renderProgress(); notifyNew(); }
 
 // Choix de Marcel pour la semaine (data/refectory.js, rempli le dimanche)
